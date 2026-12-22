@@ -17,6 +17,10 @@ export function PluginRoot({ context }: Props) {
   const [values, setValues] = useState<Record<string, number>>({})
   const [phase, setPhase] = useState<Phase>('disconnected')
   const stopPollingRef = useRef<(() => void) | null>(null)
+  // Fresh handle for the release effect: context.servo changes identity between renders.
+  const servoRef = useRef(context.servo)
+
+  servoRef.current = context.servo
 
   useEffect(() => {
     if (context.connection.connected && phase === 'disconnected') {
@@ -25,6 +29,13 @@ export function PluginRoot({ context }: Props) {
       setPhase('disconnected')
     }
   }, [context.connection.connected, phase])
+
+  // The app hands a connected arm over holding its pose; here it has to be posed by hand.
+  useEffect(() => {
+    if (phase === 'connected') {
+      servoRef.current.disableTorque().catch(() => {})
+    }
+  }, [phase])
 
   useEffect(() => {
     return () => {
