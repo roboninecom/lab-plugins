@@ -911,7 +911,8 @@ export async function exportAsLerobotV3(episodes: SavedEpisode[]): Promise<void>
     for (let fi = 0; fi < ep.frames.length; fi++) {
       const frame = ep.frames[fi]
       const state = stateNames.map((n) => frame.joints[n] ?? frame.sensors?.[n] ?? 0)
-      const action = actionNames.map((n) => frame.joints[n] ?? 0)
+      // Teleoperated: the leader's pose. Guided by hand: there is no command, the pose reached stands in.
+      const action = actionNames.map((n) => frame.action?.[n] ?? frame.joints[n] ?? 0)
 
       col.index.push(BigInt(globalIndex++))
       col.timestamp.push((frame.ts - startTs) / 1000)

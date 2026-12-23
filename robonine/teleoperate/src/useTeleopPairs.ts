@@ -18,13 +18,14 @@ export function isReady({ follower, leader }: ArmPair): boolean {
  * Runs teleoperation for any number of leader/follower pairs, each started and stopped on its own.
  * @param context - Plugin context
  * @param onLeaderSilent - Called when a pair stops because its leader no longer answers
- * @returns Running pairs, the pairs with a 3D view, and the controls
+ * @returns Running pairs, the pairs with a 3D view, the pose each pair was last sent, and the controls
  */
 export function useTeleopPairs(context: PluginContext, onLeaderSilent: (pair: number) => void) {
   const [running, setRunning] = useState<number[]>([])
   const [viewed, setViewed] = useState<number[]>([])
   const stops = useRef(new Map<number, () => void>())
   const views = useRef(new Map<number, WorldViewApi>())
+  const poses = useRef(new Map<number, number[]>())
   // The loops outlive renders and always need the current handles.
   const contextRef = useRef(context)
   const onLeaderSilentRef = useRef(onLeaderSilent)
@@ -37,6 +38,7 @@ export function useTeleopPairs(context: PluginContext, onLeaderSilent: (pair: nu
     for (const pair of pairs) {
       stops.current.get(pair)?.()
       stops.current.delete(pair)
+      poses.current.delete(pair)
     }
     setRunning((prev) => prev.filter((pair) => !pairs.includes(pair)))
     setViewed((prev) => prev.filter((pair) => !pairs.includes(pair)))
@@ -59,6 +61,7 @@ export function useTeleopPairs(context: PluginContext, onLeaderSilent: (pair: nu
             const view = views.current.get(pair)
             const joints = Object.entries(arms().follower.robotConfig?.jointServoId ?? {}).sort(([, a], [, b]) => a - b)
 
+            poses.current.set(pair, positions)
             joints.slice(0, positions.length).forEach(([name], i) => view?.setJoint(name, positions[i]))
           },
           onEnd: (reason) => {
@@ -121,5 +124,8 @@ export function useTeleopPairs(context: PluginContext, onLeaderSilent: (pair: nu
     }
   }, [])
 
-  return { running, viewed, start, stop, toggleView, setView }
+  /** The leader's pose last mirrored by a running pair, in servo order; null before the first one. */
+  const lastPose = useCallback((pair: number): number[] | null => poses.current.get(pair) ?? null, [])
+
+  return { running, viewed, start, stop, toggleView, setView, lastPose }
 }
