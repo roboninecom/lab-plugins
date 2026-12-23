@@ -1,9 +1,14 @@
 import { Check, ChevronDown, Clapperboard, Download, Play, Square, Trash2, Upload, X } from 'lucide-react'
 import type { CameraViewHandle, PluginContext } from '@robonine/plugin-sdk'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTeleopPairs } from '../../teleoperate/src/useTeleopPairs'
 import type { RecordingFrame, SavedEpisode } from './types'
+import { RecordCameraPicker, RecordHint } from './recordHint'
+import { recordingBlockers } from './recordingBlockers'
 import { exportAsLerobotV3 } from './lerobotExport'
 import { translations } from './translations'
+import { TeleopPanel } from './teleopPanel'
+import { namedPose } from './namedPose'
 import type { ReactNode } from 'react'
 
 interface Props {
@@ -13,6 +18,9 @@ interface Props {
 type ViewState = 'idle' | 'recording' | 'labeling' | 'motor-error'
 type Tab = 'record' | 'inference'
 type InferState = 'idle' | 'running'
+
+/** The leader/follower pair that is recorded: the main robot and its leader. */
+const PAIR = 1
 
 interface NormStats {
   mean: number[]
@@ -529,6 +537,14 @@ export function PluginRoot({ context }: Props) {
   const servoRef = useRef(robot.servo)
   const connectionRef = useRef(robot.connection)
 
+  // Teleoperation of the main robot by its leader. It runs on its own, across episodes: the
+  // operator holds the leader all along, also while labelling.
+  const teleop = useTeleopPairs(context, () => context.toast.error(copies.leaderSilent))
+  const { stop: stopTeleop, lastPose } = teleop
+  const teleoperating = teleop.running.includes(PAIR)
+  // Whether the episode being recorded is a teleoperated one.
+  const teleopEpisodeRef = useRef(false)
+
   // Inference state
   const [inferState, setInferState] = useState<InferState>('idle')
   const [schemaText, setSchemaText] = useState('')
@@ -639,8 +655,12 @@ export function PluginRoot({ context }: Props) {
     let seq = 0
     let running = true
 
-    await servoRef.current.disableTorque()
+    // Guided by hand the arm must be limp; a teleoperated one has to keep following its leader.
+    if (!teleoperating) {
+      await servoRef.current.disableTorque()
+    }
 
+    teleopEpisodeRef.current = teleoperating
     framesRef.current = []
 
     const loop = async () => {
@@ -656,6 +676,10 @@ export function PluginRoot({ context }: Props) {
           let sensors: Record<string, number> | undefined
           const mirrorH = cameraViewRef.current?.mirrorH ?? false
           const mirrorV = cameraViewRef.current?.mirrorV ?? false
+          // Taken right after the state, so that a frame pairs the two of one moment.
+          const pose = teleoperating ? lastPose(PAIR) : null
+          const action = pose ? namedPose(jointNames, pose, currentExcluded) : undefined
+          const video = cameraViewRef.current?.video
 
           if (missing.length > 0) {
             running = false
@@ -671,9 +695,6 @@ export function PluginRoot({ context }: Props) {
               joints[name] = parseFloat(value!.toFixed(4))
             }
           }
-
-          // eslint-disable-next-line local/decls-on-top
-          const video = cameraViewRef.current?.video
 
           if (video) {
             const captured = await captureFrame(video, mirrorH, mirrorV)
@@ -702,7 +723,7 @@ export function PluginRoot({ context }: Props) {
             }
           }
 
-          framesRef.current.push({ seq: seq++, ts: Date.now(), joints, sensors, image, imageWidth, imageHeight })
+          framesRef.current.push({ seq: seq++, ts: Date.now(), joints, action, sensors, image, imageWidth, imageHeight })
           setFrameCount(seq)
         }
 
@@ -719,7 +740,7 @@ export function PluginRoot({ context }: Props) {
     setElapsed(0)
     setFrameCount(0)
     setView('recording')
-  }, [robot.robotConfig, excluded, sensorDefs])
+  }, [excluded, sensorDefs, teleoperating, lastPose, jointNames])
 
   const handleStop = useCallback(() => {
     const frames = framesRef.current
@@ -746,6 +767,21 @@ export function PluginRoot({ context }: Props) {
     pendingEpisodeRef.current = ep
     setView('labeling')
   }, [task, robot.robotConfig])
+
+  // Without its leader the arm just stands there: end the episode, but keep what was recorded.
+  useEffect(() => {
+    if (view === 'recording' && teleopEpisodeRef.current && !teleoperating) {
+      context.toast.error(copies.teleopLost)
+      handleStop()
+    }
+  }, [view, teleoperating, handleStop])
+
+  // An arm with a dead motor should not be driven on.
+  useEffect(() => {
+    if (view === 'motor-error') {
+      stopTeleop([PAIR])
+    }
+  }, [view, stopTeleop])
 
   const handleLabel = useCallback((success: boolean) => {
     const ep = pendingEpisodeRef.current
@@ -893,6 +929,8 @@ export function PluginRoot({ context }: Props) {
     setInferState('idle')
   }, [])
 
+  const blockers = recordingBlockers(task, context.cameras.length, selectedCameraId)
+
   if (!robot.connection.connected) {
     return (
       <div className="flex flex-1 items-center justify-center">
@@ -918,6 +956,7 @@ export function PluginRoot({ context }: Props) {
             <h1 className="text-xl font-semibold">{copies.recording}</h1>
           </div>
           <p className="text-sm text-muted-foreground">{task}</p>
+          {teleoperating && <p className="text-sm text-muted-foreground">{copies.teleopRecording}</p>}
 
           <CameraView ref={cameraViewRef} stream={selectedCamera?.stream} className="w-full" />
 
@@ -988,7 +1027,11 @@ export function PluginRoot({ context }: Props) {
         </button>
         <button
           className={`px-4 py-2.5 text-sm font-medium -mb-px border-b-2 transition-colors ${activeTab === 'inference' ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-          onClick={() => setActiveTab('inference')}
+          onClick={() => {
+            // The policy drives the arm there, and only one of the two can.
+            stopTeleop([PAIR])
+            setActiveTab('inference')
+          }}
         >
           {copies.tabInference}
         </button>
@@ -1014,10 +1057,13 @@ export function PluginRoot({ context }: Props) {
                 />
               </div>
 
+              {context.cameras.length > 1 && <RecordCameraPicker context={context} copies={copies} selectedId={selectedCameraId} onSelect={setSelectedCameraId} />}
+
               <CameraView
                 ref={cameraViewRef}
                 stream={selectedCamera?.stream}
-                className="w-full aspect-video max-h-[50dvh]"
+                // An empty preview stays small: what is still missing and the record button must fit below it.
+                className={selectedCamera ? 'w-full aspect-video max-h-[50dvh]' : 'w-full aspect-video max-h-[30dvh]'}
                 noCamera={
                   <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
                     {context.cameras.length === 0 ? copies.noCameraAvailable : copies.noCameraSelected}
@@ -1025,8 +1071,10 @@ export function PluginRoot({ context }: Props) {
                 }
               />
 
+              <RecordHint blockers={blockers} teleoperating={teleoperating} copies={copies} />
+
               <div className="flex gap-2">
-                <Button className="flex-1" onClick={handleStart} disabled={!task.trim() || !selectedCameraId}>
+                <Button className="flex-1" onClick={handleStart} disabled={blockers.length > 0}>
                   <Clapperboard className="w-4 h-4 mr-2" />
                   {copies.startRecording}
                 </Button>
@@ -1106,39 +1154,49 @@ export function PluginRoot({ context }: Props) {
             </div>
           </div>
 
-          {(jointNames.length > 0 || sensorDefs.length > 0) && (
-            <div className="w-64 shrink-0 border-l pl-6 pb-6 overflow-y-auto space-y-5">
-              <p className="text-sm font-medium">{copies.trainingData}</p>
+          <div className="w-64 shrink-0 border-l pl-6 pb-6 overflow-y-auto space-y-5">
+            <TeleopPanel
+              context={context}
+              copies={copies}
+              arms={context.armPair(PAIR)}
+              running={teleoperating}
+              inferring={inferState === 'running'}
+              onStart={() => void teleop.start([PAIR])}
+              onStop={() => stopTeleop([PAIR])}
+            />
 
-              {jointNames.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{copies.motors}</p>
-                  {jointNames.map((name) => (
-                    <label key={name} className="flex items-center gap-2 text-sm cursor-pointer select-none">
-                      <Checkbox checked={!excluded.has(name)} onCheckedChange={() => toggleExcluded(name)} />
-                      <span className="truncate min-w-0">{name}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
+            {(jointNames.length > 0 || sensorDefs.length > 0) && <p className="text-sm font-medium">{copies.trainingData}</p>}
 
-              {sensorDefs.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{copies.sensors}</p>
-                  {sensorDefs.map((sensor) => (
-                    <label key={sensor.id} className="flex items-center gap-2 text-sm cursor-pointer select-none">
-                      <Checkbox checked={!excluded.has(sensor.label)} onCheckedChange={() => toggleExcluded(sensor.label)} />
-                      <span className="truncate min-w-0">{sensor.label}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
+            {jointNames.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{copies.motors}</p>
+                {jointNames.map((name) => (
+                  <label key={name} className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                    <Checkbox checked={!excluded.has(name)} onCheckedChange={() => toggleExcluded(name)} />
+                    <span className="truncate min-w-0">{name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
 
-              <Button variant="outline" className="w-full" disabled={view === 'recording'} onClick={handleHome}>
+            {sensorDefs.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{copies.sensors}</p>
+                {sensorDefs.map((sensor) => (
+                  <label key={sensor.id} className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                    <Checkbox checked={!excluded.has(sensor.label)} onCheckedChange={() => toggleExcluded(sensor.label)} />
+                    <span className="truncate min-w-0">{sensor.label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            {(jointNames.length > 0 || sensorDefs.length > 0) && (
+              <Button variant="outline" className="w-full" disabled={teleoperating} onClick={handleHome}>
                 {copies.goHome}
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
