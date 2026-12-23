@@ -19,6 +19,10 @@ export const translations = {
     solving: 'Solving…',
     ikFailed: 'No solution found',
     otherJoints: 'Other joints',
+    whichRobot: 'Robot to move',
+    robot: 'Robot {n}',
+    othersHold: 'The sliders move the selected robot. The others stay where they are.',
+    connectAnother: 'Connect another robot',
   },
   ru: {
     title: 'Управление роботом',
@@ -40,5 +44,21 @@ export const translations = {
     solving: 'Решение…',
     ikFailed: 'Решение не найдено',
     otherJoints: 'Прочие суставы',
+    whichRobot: 'Каким роботом управлять',
+    robot: 'Робот {n}',
+    othersHold: 'Ползунки двигают выбранного робота. Остальные остаются на месте.',
+    connectAnother: 'Подключить ещё одного робота',
   },
 } satisfies Record<string, Record<string, string>>
+
+export type Translations = Record<keyof (typeof translations)['en'], string>
+
+/**
+ * Put a number into a translated text.
+ * @param text - Text with an `{n}` placeholder
+ * @param n - The number
+ * @returns The finished text
+ */
+export function fill(text: string, n: number): string {
+  return text.replace('{n}', String(n))
+}

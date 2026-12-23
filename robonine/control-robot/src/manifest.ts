@@ -13,5 +13,5 @@ export const manifest: PluginManifest = {
     ru: 'Управляйте каждым суставом руки-робота с помощью ползунков на экране.',
   },
   icon: 'Gamepad2',
-  scopes: ['robot.control'],
+  scopes: ['robot.control', 'robot.leader'],
 }

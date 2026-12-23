@@ -32,6 +32,14 @@ export const translations = {
     leaderHolding: 'The motors of the leader arm are on, so it cannot be moved by hand. Hold the arm before you release it: it will go limp.',
     releaseLeader: 'Release motors',
     moveLeader: 'Move the virtual leader',
+    notShownTitle: 'Only running pairs are shown in 3D',
+    notShownNoArms: 'Pair {n} has no arms yet. Connect its follower and leader, then start it.',
+    notShownNoLeader: 'Pair {n} has no leader arm, so nothing can move its follower. Connect a leader, then start the pair.',
+    notShownNoFollower: 'Pair {n} has no follower arm. Connect one, then start the pair.',
+    notShownStopped: 'Pair {n} is emergency-stopped. Resume it, then start it again.',
+    notShownNoConfig: 'Pair {n} has an arm without a configuration, so it cannot be started. Run the calibration tools first.',
+    notShownNotStarted: 'Pair {n} is connected but not running. Press “Start pair {n}”.',
+    notShownHidden: 'Pair {n} is running, but its 3D view is hidden. Press the eye button in its card to show it.',
     leaderSilent: 'Pair {n} stopped: its leader arm does not answer. Check its cable and power.',
   },
   ru: {
@@ -64,6 +72,14 @@ export const translations = {
     leaderHolding: 'Моторы ведущей руки включены, поэтому её нельзя двигать руками. Придержите руку, прежде чем отпустить моторы: она обмякнет.',
     releaseLeader: 'Отпустить моторы',
     moveLeader: 'Двигать виртуальную ведущую',
+    notShownTitle: 'В 3D показаны только запущенные пары',
+    notShownNoArms: 'В паре {n} ещё нет рук. Подключите ведомую и ведущую, затем запустите пару.',
+    notShownNoLeader: 'В паре {n} нет ведущей руки, поэтому ведомой нечем управлять. Подключите ведущую и запустите пару.',
+    notShownNoFollower: 'В паре {n} нет ведомой руки. Подключите её и запустите пару.',
+    notShownStopped: 'Пара {n} остановлена аварийной кнопкой. Возобновите её работу и запустите снова.',
+    notShownNoConfig: 'В паре {n} у одной из рук нет конфигурации, поэтому пару нельзя запустить. Сначала выполните калибровку.',
+    notShownNotStarted: 'Пара {n} подключена, но не запущена. Нажмите «Запустить пару {n}».',
+    notShownHidden: 'Пара {n} работает, но её 3D-вид скрыт. Чтобы показать его, нажмите кнопку с глазом в карточке пары.',
     leaderSilent: 'Пара {n} остановлена: ведущая рука не отвечает. Проверьте кабель и питание.',
   },
 } satisfies Record<string, Record<string, string>>
@@ -77,5 +93,5 @@ export type Translations = Record<keyof (typeof translations)['en'], string>
  * @returns The finished text
  */
 export function fill(text: string, n: number): string {
-  return text.replace('{n}', String(n))
+  return text.replaceAll('{n}', String(n))
 }

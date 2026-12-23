@@ -3,8 +3,9 @@ import { fill, translations, type Translations } from './translations'
 import { isReady, useTeleopPairs } from './useTeleopPairs'
 import { CameraPicker, CameraPreview } from './cameraPanel'
 import { useCameraChoice } from './useCameraChoice'
-import { Minimize2, Plus, Radio } from 'lucide-react'
+import { Info, Minimize2, Plus, Radio } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
+import { notShownReason } from './notShown'
 import { PairCard } from './pairCard'
 
 interface Props {
@@ -43,6 +44,12 @@ export function PluginRoot({ context }: Props) {
   const pairs = [...new Set([...added, ...context.connectedArmPairs])].sort((a, b) => a - b)
   const ready = pairs.filter((pair) => isReady(context.armPair(pair)))
   const numbered = pairs.length > 1
+
+  const notShown = pairs.flatMap((pair) => {
+    const reason = notShownReason(context.armPair(pair), running.includes(pair), viewed.includes(pair))
+
+    return reason ? [{ pair, text: fill(t[reason], pair) }] : []
+  })
 
   const pairList = (
     <>
@@ -92,6 +99,19 @@ export function PluginRoot({ context }: Props) {
   return (
     <div className="flex flex-col gap-6 flex-1 min-h-0 lg:flex-row">
       <div className="flex flex-col gap-3 flex-1 min-h-0">
+        {notShown.length > 0 && (
+          <div className="flex items-start gap-2 rounded-md border bg-muted/50 px-3 py-2 text-sm" data-id="pairs-not-shown">
+            <Info className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground" />
+            <div>
+              <p className="font-medium">{t.notShownTitle}</p>
+              {notShown.map(({ pair, text }) => (
+                <p key={pair} className="text-muted-foreground">
+                  {text}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
         <div className={viewed.length > 1 ? 'grid gap-3 flex-1 min-h-0 auto-rows-fr lg:grid-cols-2' : 'grid gap-3 flex-1 min-h-0 auto-rows-fr'}>
           {viewed.map((pair, i) => (
             <PairView
