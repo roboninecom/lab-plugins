@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, Hand, X } from 'lucide-react'
 import type { ArmPair, PluginContext, RobotHandle } from '@robonine/plugin-sdk'
 import { fill, type Translations } from './translations'
 import { isReady } from './useTeleopPairs'
@@ -94,6 +94,14 @@ export function PairCard({ context, t, arms, numbered, running, viewed, onStart,
 
       <ArmRow context={context} arm={follower} label={t.follower} connectLabel={t.connectFollower} />
       <ArmRow context={context} arm={leader} label={t.leader} connectLabel={t.connectLeader} />
+
+      {/* A simulated leader has no handle to hold: its joints are moved in a panel. */}
+      {leader.connection.virtual && (
+        <Button size="sm" variant="outline" className="w-full" onClick={leader.showVirtualPanel}>
+          <Hand className="w-4 h-4 mr-2" />
+          {t.moveLeader}
+        </Button>
+      )}
 
       {unconfigured && <Warning>{t.calibrationWarning}</Warning>}
       {mismatch && <Warning>{t.modelMismatch}</Warning>}

@@ -31,6 +31,7 @@ export const translations = {
     hideView: 'Hide the 3D view',
     leaderHolding: 'The motors of the leader arm are on, so it cannot be moved by hand. Hold the arm before you release it: it will go limp.',
     releaseLeader: 'Release motors',
+    moveLeader: 'Move the virtual leader',
     leaderSilent: 'Pair {n} stopped: its leader arm does not answer. Check its cable and power.',
   },
   ru: {
@@ -62,6 +63,7 @@ export const translations = {
     hideView: 'Скрыть 3D-вид',
     leaderHolding: 'Моторы ведущей руки включены, поэтому её нельзя двигать руками. Придержите руку, прежде чем отпустить моторы: она обмякнет.',
     releaseLeader: 'Отпустить моторы',
+    moveLeader: 'Двигать виртуальную ведущую',
     leaderSilent: 'Пара {n} остановлена: ведущая рука не отвечает. Проверьте кабель и питание.',
   },
 } satisfies Record<string, Record<string, string>>
